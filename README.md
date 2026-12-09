@@ -16,6 +16,15 @@ Konsepnya seperti **berjalan di dalam supermarket**:
 | Lorong 6 · Produk Dibeli Bersama | Market basket analysis (lift) |
 | Kasir · Rekomendasi | Struk rekomendasi, keterbatasan, kamus istilah |
 
+**Grafik bergerak & bisa diklik:**
+- Grafik batang **tumbuh dari nol** dan grafik garis **tergambar dari kiri** saat halaman dibuka.
+  Setiap grafik punya tombol **▶ putar ulang** di kanan atas.
+- **Klik batang hari** (Lorong 2) → muncul grafik jam ramai untuk hari itu.
+- **Klik batang segmen** (Lorong 3) → muncul kartu profil dan strategi segmen.
+- **Klik pasangan produk** (Lorong 6) → muncul penjelasan dalam bahasa sehari-hari.
+- Klik dua kali di grafik untuk membatalkan pilihan.
+- Grafik bergerak memuat Plotly.js dari `cdn.plot.ly` di browser pengguna.
+
 **Bagian yang bergerak:** ban berjalan kasir berisi barang belanjaan, pita promo berjalan,
 papan lorong yang bergoyang pelan, label harga yang "jatuh" ke rak, struk yang tercetak,
 dan gunting di kupon aksi. Semua animasi otomatis mati jika perangkat pengguna
@@ -79,7 +88,9 @@ Cari alamat `https://....trycloudflare.com` di output (Ctrl+F `trycloudflare`).
 |---|---|
 | Warna (grafik, label rak, struk, sidebar) | bagian **2. PALET WARNA** (`WARNA = {...}`) |
 | Font, animasi, bentuk tenda/struk/kupon | bagian **3. GAYA TAMPILAN (CSS) + ANIMASI** |
-| Kecepatan animasi | cari `animation:` (contoh `geser 26s` → angka lebih kecil = lebih cepat) |
+| Kecepatan animasi CSS | cari `animation:` (contoh `geser 26s` → angka lebih kecil = lebih cepat) |
+| Kecepatan grafik tumbuh | `JUMLAH_BINGKAI` dan `duration` di `OPSI_ANIMASI` (bagian 5b) |
+| Grafik mana yang bergerak | ganti `tampilkan(fig)` ↔ `tampilkan_animasi(fig)` |
 | Barang di ban berjalan | variabel `barang` di bagian **10** |
 | Teks pita promo | variabel `pesan_pita` di bagian **10** |
 | Isi struk rekomendasi | daftar `rekomendasi` di halaman **Kasir** |

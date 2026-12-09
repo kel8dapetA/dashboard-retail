@@ -10,6 +10,7 @@
 #  Deploy                     :  upload ke GitHub, lalu share.streamlit.io
 # =====================================================================
 
+import math
 import os
 
 import numpy as np
@@ -17,6 +18,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 
 
 # =====================================================================
@@ -35,15 +37,16 @@ st.set_page_config(
 #    Ganti kode warna di sini, semua grafik, label rak, dan struk ikut berubah.
 # =====================================================================
 WARNA = {
-    "kertas": "#F7F2E8",     # latar halaman (kertas krem)
+    "kertas": "#EEF5EF",     # latar halaman (hijau sangat muda)
     "putih": "#FFFDF8",      # panel / struk
-    "tinta": "#1E2B24",      # teks utama
+    "tinta": "#17352A",      # teks utama (hijau tua kehitaman)
     "hijau": "#1F5C46",      # papan lorong, sidebar, garis utama grafik
-    "hijau_muda": "#DCE8DF", # latar lembut
+    "hijau_muda": "#D5E8DA", # latar lembut
+    "hijau_terang": "#2E8B57",  # hijau segar: tombol, kupon, label rak
     "sorot": "#D9472B",      # merah tomat: HANYA 1 hal terpenting per grafik
-    "abu": "#CBC5B8",        # data pendukung (abu hangat)
+    "abu": "#C5D1C8",        # data pendukung (abu kehijauan)
     "sage": "#9DB8A8",       # data pendukung kedua
-    "kraft": "#D8C39C",      # papan rak kayu
+    "kraft": "#A8C9B0",      # papan rak (hijau pastel)
     "kuning": "#F4C542",     # stiker promo
     "redup": "#6E7368",      # teks keterangan
 }
@@ -53,21 +56,26 @@ FOLDER_DATA = "dashboard_data/"
 
 # =====================================================================
 # 3. GAYA TAMPILAN (CSS) + ANIMASI
-#    Font: Archivo (judul & teks, gaya papan toko) dan IBM Plex Mono
+#    Font: Barlow (teks), Barlow Condensed (judul, label harga, angka: gaya papan
+#    petunjuk & label rak supermarket) dan IBM Plex Mono (hanya struk & pita LED)
 #    (angka, gaya struk kasir). Semua animasi ada di bagian @keyframes.
 # =====================================================================
 st.markdown(
     f"""
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 
     /* ---------- teks umum ---------- */
     html, body, .stApp, p, li, label, td, th, .stMarkdown {{
-        font-family: 'Archivo', sans-serif;
+        font-family: 'Barlow', sans-serif;
         color: {WARNA["tinta"]};
     }}
     .stApp p, .stApp li {{ font-size: 15px; line-height: 1.55; }}
-    h1, h2, h3, h4 {{ font-family: 'Archivo', sans-serif !important; color: {WARNA["tinta"]}; }}
+    h1, h2, h3, h4 {{ font-family: 'Barlow Condensed', sans-serif !important; color: {WARNA["tinta"]}; }}
+    /* font eksplisit untuk semua elemen buatan sendiri (supaya tidak jatuh ke font serif) */
+    .penjelasan, .label-catatan, .subjudul, .slogan-teks {{ font-family: 'Barlow', sans-serif; }}
+    .judul-halaman, .judul-grafik, .label-atas, .stiker, .kupon h4, .papan-judul, .nama-toko,
+    .sidebar-judul, .label-angka, .angka-besar {{ font-family: 'Barlow Condensed', sans-serif; }}
     .block-container {{ padding-top: 3.2rem; max-width: 1250px; }}
     header[data-testid="stHeader"] {{ background: transparent; }}
 
@@ -86,10 +94,10 @@ st.markdown(
         background: {WARNA["putih"]}; border: 2px solid {WARNA["tinta"]}; border-top: none;
         border-radius: 0 0 6px 6px; padding: 26px 26px 0 26px; margin-bottom: 0;
     }}
-    .nama-toko {{ font-weight: 900; font-stretch: 118%; font-size: 30px; letter-spacing: 1px;
+    .nama-toko {{ font-weight: 800; font-size: 38px; letter-spacing: 1.5px;
                   text-transform: uppercase; color: {WARNA["hijau"]}; line-height: 1; }}
-    .nama-toko span {{ color: {WARNA["sorot"]}; }}
-    .slogan {{ font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: {WARNA["redup"]}; margin: 6px 0 14px 0; }}
+    .nama-toko span {{ color: {WARNA["hijau_terang"]}; }}
+    .slogan {{ font-family: 'Barlow Condensed', sans-serif; font-weight: 600; letter-spacing: 1.5px; font-size: 15px; color: {WARNA["redup"]}; margin: 6px 0 14px 0; }}
 
     .ban {{ overflow: hidden; position: relative; height: 54px; margin: 0 -26px; }}
     .ban-jalan {{ display: flex; gap: 46px; width: max-content; font-size: 28px;
@@ -101,7 +109,7 @@ st.markdown(
     @keyframes karet {{ from {{ background-position: 0 0; }} to {{ background-position: 36px 0; }} }}
 
     /* ---------- pita promo berjalan (seperti papan LED) ---------- */
-    .pita {{ background: {WARNA["tinta"]}; overflow: hidden; border-radius: 0 0 6px 6px; margin-bottom: 26px; }}
+    .pita {{ background: {WARNA["hijau"]}; overflow: hidden; border-radius: 0 0 6px 6px; margin-bottom: 26px; }}
     .pita-isi {{ display: inline-block; white-space: nowrap; padding: 9px 0;
                  font-family: 'IBM Plex Mono', monospace; font-size: 14px; color: {WARNA["kuning"]};
                  animation: geser 55s linear infinite; }}
@@ -115,23 +123,23 @@ st.markdown(
         content: ""; position: absolute; top: -16px; width: 2px; height: 16px; background: {WARNA["redup"]}; }}
     .papan-lorong::before {{ left: 22px; }}
     .papan-lorong::after {{ right: 22px; }}
-    .papan-nomor {{ font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 2px; opacity: .85; }}
-    .papan-judul {{ font-weight: 800; font-stretch: 112%; font-size: 15px; letter-spacing: 1.5px; text-transform: uppercase; }}
+    .papan-nomor {{ font-family: 'Barlow Condensed', sans-serif; font-weight: 600; font-size: 14px; letter-spacing: 2px; opacity: .85; }}
+    .papan-judul {{ font-weight: 700; font-size: 18px; letter-spacing: 1.8px; text-transform: uppercase; }}
     @keyframes goyang {{ 0%,100% {{ transform: rotate(-1.2deg); }} 50% {{ transform: rotate(1.2deg); }} }}
 
-    .judul-halaman {{ font-weight: 800; font-size: 30px; line-height: 1.2; margin: 4px 0 4px 0; letter-spacing: -0.3px; }}
-    .subjudul {{ font-size: 16px; color: {WARNA["redup"]}; margin-bottom: 20px; }}
+    .judul-halaman {{ font-weight: 700; font-size: 38px; line-height: 1.1; margin: 4px 0 6px 0; }}
+    .subjudul {{ font-size: 17px; color: {WARNA["redup"]}; margin-bottom: 20px; }}
 
     /* ---------- label harga di rak (kartu KPI) ---------- */
     .label-rak {{ background: {WARNA["putih"]}; border: 2px solid {WARNA["tinta"]}; border-radius: 4px;
                   padding: 0; overflow: hidden; animation: jatuh .7s cubic-bezier(.3,1.5,.6,1) both; }}
-    .label-atas {{ background: {WARNA["kuning"]}; padding: 5px 12px; font-weight: 700; font-size: 12.5px;
-                   letter-spacing: 1px; text-transform: uppercase; border-bottom: 2px solid {WARNA["tinta"]}; }}
-    .label-angka {{ font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 27px; padding: 8px 12px 0 12px;
+    .label-atas {{ background: {WARNA["hijau_terang"]}; color: #fff; padding: 6px 14px; font-weight: 700; font-size: 15px;
+                   letter-spacing: 1.4px; text-transform: uppercase; border-bottom: 2px solid {WARNA["tinta"]}; }}
+    .label-angka {{ font-weight: 700; font-size: 36px; line-height: 1.1; padding: 10px 14px 2px 14px;
                     white-space: nowrap; color: {WARNA["tinta"]}; }}
-    .label-bawah {{ display: flex; align-items: end; justify-content: space-between; gap: 10px; padding: 2px 12px 10px 12px; }}
-    .label-catatan {{ font-size: 12.5px; color: {WARNA["redup"]}; line-height: 1.3; }}
-    .barcode {{ width: 64px; min-width: 64px; height: 22px;
+    .label-bawah {{ display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 14px 12px 14px; }}
+    .label-catatan {{ font-size: 14px; color: {WARNA["redup"]}; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+    .barcode {{ width: 52px; min-width: 52px; height: 20px;
                 background: repeating-linear-gradient(90deg, {WARNA["tinta"]} 0 2px, transparent 2px 4px,
                             {WARNA["tinta"]} 4px 5px, transparent 5px 8px, {WARNA["tinta"]} 8px 11px, transparent 11px 12px); }}
     @keyframes jatuh {{ from {{ opacity: 0; transform: translateY(-18px) rotate(-3deg); }}
@@ -140,22 +148,24 @@ st.markdown(
     /* ---------- rak: panel konten dengan papan kayu di bawahnya ---------- */
     div[class*="st-key-rak"] {{
         background: {WARNA["putih"]};
-        border: 1.5px solid {WARNA["tinta"]};
+        border: 1.5px solid {WARNA["hijau"]};
         border-radius: 4px;
-        padding: 18px 20px 10px 20px;
-        box-shadow: 0 10px 0 -2px {WARNA["kraft"]}, 0 12px 0 -2px {WARNA["tinta"]};
+        padding: 16px 20px 20px 20px;
+        box-shadow: 0 10px 0 -2px {WARNA["kraft"]}, 0 12px 0 -2px {WARNA["hijau"]};
         margin-bottom: 22px;
         animation: muncul .6s ease-out both;
     }}
+    div[class*="st-key-rak"], div[class*="st-key-rak"] div[data-testid="stVerticalBlock"] {{ gap: 0.55rem; }}
+    div[class*="st-key-rak"] .penjelasan:last-child {{ margin-bottom: 0; }}
     @keyframes muncul {{ from {{ opacity: 0; transform: translateY(14px); }} to {{ opacity: 1; transform: none; }} }}
 
-    .judul-grafik {{ font-weight: 700; font-size: 19px; line-height: 1.35; margin: 0 0 4px 0; text-align: left; }}
-    .penjelasan {{ font-size: 14.5px; line-height: 1.55; margin: 4px 0 8px 0; }}
-    .stiker {{ display: inline-block; background: {WARNA["kuning"]}; font-weight: 700; font-size: 11.5px;
-               letter-spacing: 1px; padding: 2px 8px; border-radius: 3px; transform: rotate(-2deg);
-               text-transform: uppercase; margin-bottom: 6px; }}
-    .angka-besar {{ font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 30px; color: {WARNA["sorot"]};
-                    white-space: nowrap; line-height: 1.2; margin: 4px 0; }}
+    .judul-grafik {{ font-weight: 700; font-size: 23px; line-height: 1.2; margin: 0 0 2px 0; text-align: left; }}
+    .penjelasan {{ font-size: 15.5px; line-height: 1.5; margin: 2px 0 4px 0; }}
+    .stiker {{ display: inline-block; background: {WARNA["kuning"]}; font-weight: 700; font-size: 14px;
+               letter-spacing: 1.2px; padding: 1px 9px; border-radius: 3px; transform: rotate(-2deg);
+               text-transform: uppercase; margin-bottom: 4px; }}
+    .angka-besar {{ font-weight: 700; font-size: 40px; letter-spacing: .5px; color: {WARNA["sorot"]};
+                    white-space: nowrap; line-height: 1.05; margin: 2px 0 4px 0; }}
 
     /* ---------- struk kasir (dicetak pelan dari atas) ---------- */
     .struk {{ background: #fff; font-family: 'IBM Plex Mono', monospace; font-size: 14px; color: {WARNA["tinta"]};
@@ -178,13 +188,13 @@ st.markdown(
     @keyframes cetak {{ from {{ clip-path: inset(0 0 100% 0); }} to {{ clip-path: inset(0 0 -20px 0); }} }}
 
     /* ---------- kupon aksi (penutup tiap halaman) ---------- */
-    .kupon {{ border: 2.5px dashed {WARNA["sorot"]}; border-radius: 6px; background: #FFF6EF;
+    .kupon {{ border: 2.5px dashed {WARNA["hijau_terang"]}; border-radius: 6px; background: #F3FAF4;
               padding: 16px 22px 12px 22px; position: relative; margin-top: 6px; transition: transform .25s; }}
     .kupon:hover {{ transform: rotate(-0.6deg) scale(1.005); }}
     .kupon-gunting {{ position: absolute; top: -15px; left: 18px; background: {WARNA["kertas"]}; padding: 0 6px;
                       font-size: 18px; animation: gunting 3s ease-in-out infinite; }}
     @keyframes gunting {{ 0%,100% {{ left: 18px; }} 50% {{ left: 70px; }} }}
-    .kupon h4 {{ margin: 0 0 6px 0; font-weight: 800; font-size: 17px; color: {WARNA["sorot"]}; text-transform: uppercase; letter-spacing: .8px; }}
+    .kupon h4 {{ margin: 0 0 6px 0; font-weight: 700; font-size: 21px; color: {WARNA["hijau"]}; text-transform: uppercase; letter-spacing: .8px; }}
     .kupon li {{ font-size: 15px; }}
 
     /* ---------- papan pengumuman (pesan utama) ---------- */
@@ -192,11 +202,11 @@ st.markdown(
                    border: 2px solid {WARNA["tinta"]}; margin-bottom: 26px; }}
     .pengumuman p {{ color: #fff; font-size: 17px; line-height: 1.6; margin: 0 0 8px 0; }}
     .pengumuman b {{ color: {WARNA["kuning"]}; }}
-    .pengumuman .kecil {{ font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 2px; color: {WARNA["kuning"]}; }}
+    .pengumuman .kecil {{ font-family: 'Barlow Condensed', sans-serif; font-weight: 600; font-size: 15px; letter-spacing: 2px; color: {WARNA["kuning"]}; }}
 
     /* ---------- expander detail statistik ---------- */
     div[data-testid="stExpander"] details {{ border: 1px dashed {WARNA["abu"]}; border-radius: 4px; background: transparent; }}
-    div[data-testid="stExpander"] summary p {{ font-family: 'IBM Plex Mono', monospace; font-size: 13.5px; }}
+    div[data-testid="stExpander"] summary p {{ font-family: 'Barlow Condensed', sans-serif; font-weight: 600; font-size: 16px; letter-spacing: .4px; }}
 
     /* ---------- sidebar: papan petunjuk lorong ---------- */
     section[data-testid="stSidebar"] {{ background-color: {WARNA["hijau"]}; }}
@@ -212,9 +222,9 @@ st.markdown(
     section[data-testid="stSidebar"] [role="radiogroup"] label {{
         padding: 6px 8px; border-radius: 4px; transition: background .2s, transform .2s; }}
     section[data-testid="stSidebar"] [role="radiogroup"] label:hover {{ background: rgba(255,255,255,0.10); transform: translateX(4px); }}
-    .sidebar-judul {{ font-weight: 900; font-stretch: 118%; font-size: 21px; letter-spacing: 1px;
+    .sidebar-judul {{ font-weight: 800; font-size: 26px; letter-spacing: 1.5px;
                       text-transform: uppercase; color: #fff; }}
-    .sidebar-kecil {{ font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: {WARNA["kuning"]}; letter-spacing: 1.5px; }}
+    .sidebar-kecil {{ font-family: 'Barlow Condensed', sans-serif; font-weight: 600; font-size: 14px; color: {WARNA["kuning"]}; letter-spacing: 1.5px; }}
 
     /* ---------- hormati pengguna yang mematikan animasi ---------- */
     @media (prefers-reduced-motion: reduce) {{
@@ -259,9 +269,8 @@ def rak(nama):
 
 def judul_grafik(teks, stiker=None):
     """Lapis 1: judul = kesimpulan. Stiker kuning opsional di atasnya."""
-    if stiker:
-        st.markdown(f'<span class="stiker">{stiker}</span>', unsafe_allow_html=True)
-    st.markdown(f'<div class="judul-grafik">{teks}</div>', unsafe_allow_html=True)
+    label = f'<span class="stiker">{stiker}</span><br>' if stiker else ""
+    st.markdown(f'{label}<div class="judul-grafik">{teks}</div>', unsafe_allow_html=True)
 
 
 def penjelasan(teks):
@@ -292,16 +301,16 @@ def rapikan(fig, tinggi=330):
         margin=dict(l=8, r=36, t=8, b=8),
         plot_bgcolor="rgba(0,0,0,0)",
         paper_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Archivo, sans-serif", size=13, color=WARNA["tinta"]),
+        font=dict(family="Barlow, sans-serif", size=14, color=WARNA["tinta"]),
         separators=",.",
         showlegend=False,
-        hoverlabel=dict(font_family="IBM Plex Mono, monospace", bgcolor=WARNA["putih"], bordercolor=WARNA["tinta"]),
+        hoverlabel=dict(font_family="Barlow, sans-serif", bgcolor=WARNA["putih"], bordercolor=WARNA["tinta"]),
         bargap=0.38,
     )
     fig.update_xaxes(showgrid=False, zeroline=False, showline=False, ticks="",
-                     tickfont=dict(family="IBM Plex Mono, monospace", size=12, color=WARNA["redup"]))
+                     tickfont=dict(family="Barlow Condensed, sans-serif", size=14, color=WARNA["redup"]))
     fig.update_yaxes(showgrid=False, zeroline=False, showline=False, ticks="",
-                     tickfont=dict(family="Archivo", size=13, color=WARNA["tinta"]))
+                     tickfont=dict(family="Barlow", size=13, color=WARNA["tinta"]))
     return fig
 
 
@@ -309,7 +318,115 @@ def tampilkan(fig):
     st.plotly_chart(fig, config={"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d"]})
 
 
-TEKS_LABEL = dict(family="IBM Plex Mono, monospace", size=13, color=WARNA["tinta"])
+TEKS_LABEL = dict(family="Barlow Condensed, sans-serif", size=15, color=WARNA["tinta"])
+
+
+# =====================================================================
+# 5b. GRAFIK BERGERAK
+#     tampilkan_animasi(fig): batang tumbuh dari nol, garis tergambar dari kiri,
+#     otomatis saat halaman dibuka + tombol "▶ putar ulang".
+#     Caranya: membuat beberapa "bingkai" (frame) Plotly dari 0% sampai 100%.
+# =====================================================================
+JUMLAH_BINGKAI = 22
+OPSI_ANIMASI = {"frame": {"duration": 45, "redraw": True}, "transition": {"duration": 0},
+                "fromcurrent": False, "mode": "immediate"}
+
+
+def _rentang(nilai, ruang=0.22):
+    """Rentang sumbu tetap supaya sumbu tidak ikut bergeser selama animasi."""
+    nilai = [v for v in nilai if v is not None and not (isinstance(v, float) and math.isnan(v))]
+    if not nilai:
+        return None
+    bawah, atas = min(0, min(nilai)), max(0, max(nilai))
+    jarak = (atas - bawah) or 1
+    return [bawah - (jarak * ruang if bawah < 0 else 0), atas + jarak * ruang]
+
+
+def buat_bingkai(fig):
+    """Membuat daftar bingkai animasi dari grafik yang sudah jadi."""
+    akhir = [t.to_plotly_json() for t in fig.data]
+    bingkai = []
+    for i in range(JUMLAH_BINGKAI + 1):
+        p = 1 - (1 - i / JUMLAH_BINGKAI) ** 3          # gerak cepat lalu melambat (ease-out)
+        terakhir = i == JUMLAH_BINGKAI
+        data = []
+        for tr in akhir:
+            tipe = tr.get("type", "scatter")
+            d = {"type": tipe}
+            if tipe == "bar":
+                sumbu = "x" if tr.get("orientation") == "h" else "y"
+                nilai = list(tr.get(sumbu, []))
+                d[sumbu] = [v * p if v is not None else None for v in nilai]
+                if tr.get("text") is not None and not isinstance(tr.get("text"), str):
+                    d["text"] = list(tr["text"]) if terakhir else [""] * len(nilai)
+                if "error_x" in tr:
+                    d["error_x"] = {"visible": terakhir}
+                if "error_y" in tr:
+                    d["error_y"] = {"visible": terakhir}
+            elif tipe == "scatter" and "lines" in (tr.get("mode") or "lines"):
+                x, y = list(tr.get("x", [])), list(tr.get("y", []))
+                k = max(1, math.ceil(len(x) * p))
+                d["x"], d["y"] = x[:k], y[:k]
+                if isinstance(tr.get("text"), (list, tuple)):
+                    d["text"] = list(tr["text"])[:k]
+            elif tipe == "scatter":
+                d["visible"] = True if terakhir else False   # titik/label muncul di akhir
+            data.append(d)
+        bingkai.append(go.Frame(data=data, name=str(i)))
+    return bingkai
+
+
+def tampilkan_animasi(fig):
+    """Menampilkan grafik Plotly yang bergerak (di dalam iframe kecil)."""
+    fig = go.Figure(fig)
+    # kunci rentang sumbu sesuai data akhir
+    for tr in fig.data:
+        if tr.type == "bar":
+            # ikutkan ujung garis galat (error bar) supaya tidak terpotong
+            ujung = list(tr.x if tr.orientation == "h" else tr.y)
+            galat = tr.error_x if tr.orientation == "h" else tr.error_y
+            if galat is not None and galat.array is not None:
+                ujung = ujung + [v + e for v, e in zip(ujung, galat.array) if v is not None and e is not None]
+            if tr.orientation == "h" and fig.layout.xaxis.range is None:
+                fig.update_xaxes(range=_rentang(ujung))
+            elif tr.orientation != "h" and fig.layout.yaxis.range is None:
+                fig.update_yaxes(range=_rentang(ujung, 0.18))
+        elif tr.type == "scatter" and tr.x is not None and len(tr.x) and isinstance(tr.x[0], (int, float, np.integer, np.floating)):
+            if fig.layout.xaxis.range is None:
+                fig.update_xaxes(range=[min(tr.x), max(tr.x)])
+            if fig.layout.yaxis.range is None and tr.y is not None and len(tr.y):
+                fig.update_yaxes(range=_rentang(list(tr.y), 0.12))
+    bingkai = buat_bingkai(fig)
+    for tr, awal in zip(fig.data, bingkai[0].data):     # mulai dari bingkai 0 (kosong)
+        tr.update({k: v for k, v in awal.to_plotly_json().items() if k != "type"})
+    fig.frames = bingkai
+    tinggi = int(fig.layout.height or 330)
+    fig.update_layout(
+        margin=dict(t=max(36, fig.layout.margin.t or 0)),
+        updatemenus=[dict(type="buttons", showactive=False, x=1, y=1.0, xanchor="right", yanchor="bottom",
+                          pad=dict(t=0, r=0), bgcolor=WARNA["putih"], bordercolor=WARNA["hijau"], borderwidth=1,
+                          font=dict(family="Barlow Condensed, sans-serif", size=11, color=WARNA["hijau"]),
+                          buttons=[dict(label="▶ putar ulang", method="animate", args=[None, OPSI_ANIMASI])])],
+    )
+    isi = fig.to_html(full_html=False, include_plotlyjs="cdn", auto_play=True, animation_opts=OPSI_ANIMASI,
+                      default_height=f"{tinggi}px", default_width="100%",
+                      config={"displaylogo": False, "displayModeBar": False, "responsive": True})
+    components.html(
+        '<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">'
+        '<style>body{margin:0;background:transparent;overflow:hidden}</style>' + isi,
+        height=tinggi + 8,
+    )
+
+
+def grafik_klik(fig, kunci):
+    """Grafik yang bisa diklik. Mengembalikan daftar titik yang dipilih (kosong jika belum diklik)."""
+    fig.update_layout(clickmode="event+select")
+    hasil = st.plotly_chart(fig, key=kunci, on_select="rerun", selection_mode="points",
+                            config={"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d"]})
+    try:
+        return list(hasil["selection"]["points"])
+    except (TypeError, KeyError, AttributeError):
+        return []
 
 
 # =====================================================================
@@ -406,6 +523,14 @@ NAMA_KATEGORI = {
 
 def nama_kategori(k):
     return NAMA_KATEGORI.get(k, k.title())
+
+
+EMOJI_KATEGORI = {
+    "ONIONS": "🧅", "POTATOES": "🥔", "DRY NOODLES/PASTA": "🍝", "VEGETABLES - SHELF STABLE": "🥫",
+    "VEGETABLES - ALL OTHERS": "🥦", "DRY BN/VEG/POTATO/RICE": "🫘", "TOMATOES": "🍅", "SALAD MIX": "🥗",
+    "SALD DRSNG/SNDWCH SPRD": "🫙", "COLD CEREAL": "🥣", "CONVENIENT BRKFST/WHLSM SNACKS": "🥞",
+    "CONDIMENTS/SAUCES": "🧂", "MEAT - SHELF STABLE": "🥫", "SOUP": "🍜",
+}
 
 
 URUTAN_HARI = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"]
@@ -697,7 +822,7 @@ if halaman == HALAMAN[0]:
                 judul_grafik(f"Juara hanya {angka(j.persen_rt)}% rumah tangga, tapi menyumbang {angka(j.persen_penjualan)}% penjualan")
             else:
                 judul_grafik("Porsi rumah tangga dan porsi penjualan tiap segmen")
-            tampilkan(grafik_porsi_segmen())
+            tampilkan_animasi(grafik_porsi_segmen())
             penjelasan("Abu-abu = berapa persen pelanggan. Merah = berapa persen uang yang mereka belanjakan.")
     with kanan:
         with rak("peta"):
@@ -761,7 +886,7 @@ elif halaman == HALAMAN[1]:
             fig = go.Figure(go.Pie(
                 labels=["Punya data keluarga", "Tidak punya"], values=[ada, tidak], hole=0.62,
                 marker=dict(colors=[WARNA["sorot"], WARNA["abu"]], line=dict(color=WARNA["putih"], width=3)),
-                sort=False, direction="clockwise", textinfo="percent", textfont=dict(family="IBM Plex Mono, monospace", size=14),
+                sort=False, direction="clockwise", textinfo="percent", textfont=dict(family="Barlow Condensed, sans-serif", size=14),
                 hovertemplate="%{label}: %{value:,.0f} rumah tangga<extra></extra>",
             ))
             rapikan(fig, 280)
@@ -788,7 +913,7 @@ elif halaman == HALAMAN[1]:
         fig.add_vline(x=median_belanja, line_color=WARNA["sorot"], line_width=3)
         fig.add_annotation(x=median_belanja, y=1, yref="paper", text=f"median {dolar(median_belanja)}",
                            showarrow=False, xanchor="left", xshift=8,
-                           font=dict(family="IBM Plex Mono, monospace", color=WARNA["sorot"], size=13))
+                           font=dict(family="Barlow Condensed, sans-serif", color=WARNA["sorot"], size=13))
         fig.update_traces(hovertemplate="Belanja $%{x:,.0f}: %{y} rumah tangga<extra></extra>")
         rapikan(fig, 290)
         fig.update_layout(bargap=0.05)
@@ -826,15 +951,15 @@ elif halaman == HALAMAN[2]:
         fig = go.Figure()
         fig.add_vrect(x0=18.5, x1=26.5, fillcolor=WARNA["kuning"], opacity=0.22, line_width=0)
         fig.add_annotation(x=22.5, y=1.04, yref="paper", text="masa kampanye 8", showarrow=False,
-                           font=dict(family="IBM Plex Mono, monospace", size=12, color=WARNA["redup"]))
+                           font=dict(family="Barlow Condensed, sans-serif", size=12, color=WARNA["redup"]))
         fig.add_scatter(x=per_minggu["week"], y=per_minggu["penjualan"], mode="lines+markers",
                         line=dict(color=WARNA["hijau"], width=3, shape="spline", smoothing=0.5),
                         marker=dict(size=7, color=WARNA["putih"], line=dict(color=WARNA["hijau"], width=2)),
                         hovertemplate="Minggu %{x}: $%{y:,.0f}<extra></extra>")
         rapikan(fig, 300)
         fig.update_xaxes(title="minggu ke-", dtick=2)
-        fig.update_yaxes(rangemode="tozero", tickprefix="$", tickfont=dict(family="IBM Plex Mono, monospace", size=12))
-        tampilkan(fig)
+        fig.update_yaxes(rangemode="tozero", tickprefix="$", tickfont=dict(family="Barlow Condensed, sans-serif", size=14))
+        tampilkan_animasi(fig)
         if len(per_minggu) > 0:
             penjelasan(f"Rata-rata sekitar {dolar(per_minggu['penjualan'].mean())} per minggu. Di area kuning (kampanye 8), garisnya tidak naik tajam.")
 
@@ -844,18 +969,44 @@ elif halaman == HALAMAN[2]:
             per_hari = hari_jam_f.groupby("hari")["kunjungan"].sum().reindex(URUTAN_HARI).fillna(0)
             dua = per_hari.sort_values(ascending=False).index[:2].tolist()
             judul_grafik(f"Paling ramai hari {dua[0]} dan {dua[1]}")
-            warna = [WARNA["sorot"] if h in dua else WARNA["abu"] for h in per_hari.index]
+            # baca hasil klik terakhir langsung dari status grafik, supaya warna langsung berubah
+            try:
+                hari_pilih = st.session_state["klik_hari"]["selection"]["points"][0]["x"]
+            except (KeyError, IndexError, TypeError):
+                hari_pilih = None
+            if hari_pilih:
+                warna = [WARNA["sorot"] if h == hari_pilih else WARNA["abu"] for h in per_hari.index]
+            else:
+                warna = [WARNA["sorot"] if h in dua else WARNA["abu"] for h in per_hari.index]
             fig = go.Figure(go.Bar(x=per_hari.index, y=per_hari.values, marker_color=warna,
                                    text=[angka(v / 1000, 1) + " rb" for v in per_hari.values],
                                    textposition="outside", textfont=TEKS_LABEL,
                                    hovertemplate="%{x}: %{y:,.0f} kunjungan<extra></extra>"))
             rapikan(fig, 290)
             fig.update_yaxes(showticklabels=False, rangemode="tozero")
-            fig.update_xaxes(tickfont=dict(family="Archivo", size=13, color=WARNA["tinta"]))
-            tampilkan(fig)
+            fig.update_xaxes(tickfont=dict(family="Barlow", size=13, color=WARNA["tinta"]))
+            titik = grafik_klik(fig, "klik_hari")
+            st.session_state["hari_pilih"] = titik[0].get("x") if titik else None
             penjelasan("Angka = jumlah kunjungan (rb = ribu). Akhir pekan sedikit lebih ramai dari hari kerja.")
+            st.caption("👆 Klik salah satu batang hari untuk melihat jam ramainya di sebelah kanan. Klik dua kali di grafik untuk kembali.")
     with kanan:
         with rak("jam"):
+          hari_pilih = st.session_state.get("hari_pilih")
+          if hari_pilih:
+            # --- panel hasil klik: jam ramai pada hari yang dipilih (grafik bergerak) ---
+            per_jam = (hari_jam_f[hari_jam_f["hari"] == hari_pilih].groupby("jam")["kunjungan"].sum()
+                       .reindex(range(24), fill_value=0))
+            tiga = per_jam.sort_values(ascending=False).index[:3].tolist()
+            judul_grafik(f"Hari {hari_pilih}: paling ramai pukul {tiga[0]:02d}.00", stiker="Hasil klik")
+            warna = [WARNA["sorot"] if j in tiga else WARNA["abu"] for j in per_jam.index]
+            fig = go.Figure(go.Bar(x=[f"{j:02d}" for j in per_jam.index], y=per_jam.values, marker_color=warna,
+                                   hovertemplate="Pukul %{x}.00: %{y:,.0f} kunjungan<extra></extra>"))
+            rapikan(fig, 290)
+            fig.update_xaxes(title="jam", dtick=3)
+            fig.update_yaxes(showticklabels=False)
+            tampilkan_animasi(fig)
+            penjelasan(f"Tiga jam tersibuk hari {hari_pilih}: pukul {', '.join(f'{j:02d}.00' for j in sorted(tiga))}. Siapkan kasir tambahan di jam-jam ini.")
+          else:
             peta = (hari_jam_f.groupby(["hari", "jam"])["kunjungan"].sum().unstack(fill_value=0)
                     .reindex(URUTAN_HARI).fillna(0))
             judul_grafik("Jam tersibuk: sore hari, sekitar 15.00–19.00")
@@ -884,7 +1035,7 @@ elif halaman == HALAMAN[2]:
                 rapikan(fig, 370)
                 fig.update_yaxes(autorange="reversed")
                 fig.update_xaxes(showticklabels=False)
-                tampilkan(fig)
+                tampilkan_animasi(fig)
                 penjelasan(f"Departemen teratas menyumbang {angka(porsi.iloc[0])}% penjualan yang ditampilkan.")
     with kanan:
         with rak("kategori"):
@@ -899,7 +1050,7 @@ elif halaman == HALAMAN[2]:
             rapikan(fig, 370)
             fig.update_yaxes(autorange="reversed")
             fig.update_xaxes(showticklabels=False)
-            tampilkan(fig)
+            tampilkan_animasi(fig)
             penjelasan("Angka = jumlah kunjungan yang membeli kategori ini. Barang harian cocok jadi \"magnet\" promosi. (Seluruh data, tidak ikut filter.)")
 
     with rak("pareto"):
@@ -911,11 +1062,11 @@ elif halaman == HALAMAN[2]:
                         hovertemplate="%{x:.0f}% pelanggan teratas = %{y:.0f}% penjualan<extra></extra>")
         fig.add_scatter(x=[20], y=[porsi_20], mode="markers+text", marker=dict(color=WARNA["sorot"], size=14),
                         text=[f"   20% → {angka(porsi_20)}%"], textposition="middle right",
-                        textfont=dict(family="IBM Plex Mono, monospace", color=WARNA["sorot"], size=15), hoverinfo="skip")
+                        textfont=dict(family="Barlow Condensed, sans-serif", color=WARNA["sorot"], size=15), hoverinfo="skip")
         rapikan(fig, 320)
         fig.update_xaxes(title="% pelanggan (urut dari belanja terbesar)", ticksuffix="%")
-        fig.update_yaxes(title="% penjualan terkumpul", ticksuffix="%", tickfont=dict(family="IBM Plex Mono, monospace", size=12))
-        tampilkan(fig)
+        fig.update_yaxes(title="% penjualan terkumpul", ticksuffix="%", tickfont=dict(family="Barlow Condensed, sans-serif", size=14))
+        tampilkan_animasi(fig)
         penjelasan("Garis titik-titik = kalau semua pelanggan belanja sama besar. Kehilangan satu pelanggan besar jauh lebih merugikan.")
         deskriptif = rt_f[["recency", "frequency", "monetary", "rata_keranjang", "porsi_diskon", "porsi_merek_toko"]].describe().T
         deskriptif.index = ["Hari sejak belanja terakhir", "Jumlah kunjungan", "Total belanja ($)",
@@ -956,8 +1107,9 @@ elif halaman == HALAMAN[3]:
             judul_grafik(f"Juara: {angka(j.persen_rt)}% pelanggan, {angka(j.persen_penjualan)}% penjualan")
         else:
             judul_grafik("Porsi pelanggan dan porsi penjualan tiap segmen")
-        tampilkan(grafik_porsi_segmen(300))
+        titik_segmen = grafik_klik(grafik_porsi_segmen(300), "klik_segmen")
         penjelasan("Juara dan Setia bersama-sama menghasilkan hampir seluruh penjualan. Hampir Hilang hampir tidak menyumbang apa-apa.")
+        st.caption("👆 Klik batang salah satu segmen untuk membuka kartu profilnya.")
 
     STRATEGI = {
         "Juara": ("Belanja paling baru, paling sering (±2x seminggu), dan paling banyak.",
@@ -969,13 +1121,29 @@ elif halaman == HALAMAN[3]:
         "Hampir Hilang": ("Sudah ±2 bulan tidak belanja.",
                           "Pesan \"kami rindu Anda\" yang murah lewat email/SMS."),
     }
+    # --- kartu hasil klik segmen ---
+    if titik_segmen:
+        label_klik = str(titik_segmen[0].get("y", ""))
+        nama_klik = label_klik.split(" ", 1)[1] if " " in label_klik else label_klik
+        if nama_klik in profil.index:
+            b = profil.loc[nama_klik]
+            with rak("klik_segmen_detail"):
+                kiri, kanan = st.columns([1, 3])
+                kiri.markdown(f'<div style="font-size:84px;text-align:center;animation:jatuh .6s both">{IKON_SEGMEN[nama_klik]}</div>',
+                              unsafe_allow_html=True)
+                with kanan:
+                    judul_grafik(f"{nama_klik}: {angka(b.persen_rt)}% pelanggan → {angka(b.persen_penjualan)}% penjualan", stiker="Hasil klik")
+                    penjelasan(f"<i>{STRATEGI[nama_klik][0]}</i><br><b>Strategi:</b> {STRATEGI[nama_klik][1]}<br>"
+                               f"Median: terakhir belanja <b>{angka(b.hari_sejak)} hari</b> lalu · <b>{angka(b.kunjungan)}×</b> kunjungan · "
+                               f"belanja <b>{dolar(b.belanja)}</b> · tukar kupon <b>{angka(b.tukar_kupon, 1)}%</b>")
+
     kolom = st.columns(len(profil))
     for k, (nama, b) in zip(kolom, profil.iterrows()):
         with k:
             with rak("seg_" + str(URUTAN_SEGMEN.index(nama))):
                 judul_grafik(f"{IKON_SEGMEN[nama]} {nama}")
                 st.markdown(
-                    f'<div style="font-family:monospace;font-family:IBM Plex Mono,monospace;font-size:13.5px;line-height:1.9">'
+                    f'<div style="font-family:Barlow Condensed,sans-serif;font-size:17px;line-height:1.7;letter-spacing:.5px">'
                     f'RUMAH TANGGA ... <b>{angka(b.jumlah_rt)}</b><br>'
                     f'TERAKHIR ...... <b>{angka(b.hari_sejak)} hr</b><br>'
                     f'KUNJUNGAN ..... <b>{angka(b.kunjungan)}×</b><br>'
@@ -997,8 +1165,8 @@ elif halaman == HALAMAN[3]:
                             hovertemplate="k = %{x}: inersia %{y:,.0f}<extra></extra>")
             rapikan(fig, 250)
             fig.update_xaxes(title="jumlah kelompok (k)", dtick=1)
-            fig.update_yaxes(title="inersia (elbow)", tickfont=dict(family="IBM Plex Mono, monospace", size=12))
-            tampilkan(fig)
+            fig.update_yaxes(title="inersia (elbow)", tickfont=dict(family="Barlow Condensed, sans-serif", size=14))
+            tampilkan_animasi(fig)
         with kanan:
             fig = go.Figure(go.Bar(x=pemilihan_k["k"], y=pemilihan_k["silhouette"], marker_color=warna,
                                    text=[angka(v, 2) for v in pemilihan_k["silhouette"]], textposition="outside",
@@ -1007,7 +1175,7 @@ elif halaman == HALAMAN[3]:
             rapikan(fig, 250)
             fig.update_xaxes(title="jumlah kelompok (k)", dtick=1)
             fig.update_yaxes(title="silhouette", showticklabels=False)
-            tampilkan(fig)
+            tampilkan_animasi(fig)
         penjelasan("Kiri: setelah 4 kelompok garisnya mulai landai. Kanan: 2 kelompok paling rapi, tapi terlalu kasar (\"rajin\" vs \"jarang\") untuk strategi.")
         detail_statistik(
             "**K-Means pada fitur RFM**\n\n"
@@ -1064,13 +1232,13 @@ elif halaman == HALAMAN[4]:
                                     line=dict(color=warna, width=4), marker=dict(size=12),
                                     text=[f"${angka(y[0], 0)}", f"${angka(y[1], 0)}  {nama_kel}"],
                                     textposition=["middle left", "middle right"],
-                                    textfont=dict(family="IBM Plex Mono, monospace", size=13,
+                                    textfont=dict(family="Barlow Condensed, sans-serif", size=13,
                                                   color=WARNA["sorot"] if warna == WARNA["sorot"] else WARNA["redup"]),
                                     hovertemplate=nama_kel + "<br>%{x}: $%{y:.2f}/minggu<extra></extra>")
             rapikan(fig, 320)
-            fig.update_xaxes(range=[-0.5, 2.4], tickfont=dict(family="Archivo", size=14, color=WARNA["tinta"]))
+            fig.update_xaxes(range=[-0.5, 2.4], tickfont=dict(family="Barlow", size=14, color=WARNA["tinta"]))
             fig.update_yaxes(title="median belanja per minggu ($)", rangemode="tozero",
-                             tickfont=dict(family="IBM Plex Mono, monospace", size=12))
+                             tickfont=dict(family="Barlow Condensed, sans-serif", size=14))
             tampilkan(fig)
             penjelasan("Penerima memang belanja ±3,5 kali lebih banyak, tapi itu sudah begitu <b>sebelum</b> promosi. Garisnya datar.")
             detail_statistik(
@@ -1096,13 +1264,13 @@ elif halaman == HALAMAN[4]:
                     error_x=dict(type="data", symmetric=False, array=atas - nilai, arrayminus=nilai - bawah,
                                  color=WARNA["tinta"], thickness=1.5, width=5),
                     text=["+" + angka(v, 1) + "%" for v in nilai], textposition="inside", insidetextanchor="start",
-                    textfont=dict(family="IBM Plex Mono, monospace", size=14, color=WARNA["tinta"]),
+                    textfont=dict(family="Barlow Condensed, sans-serif", size=14, color=WARNA["tinta"]),
                     hovertemplate="%{y}: %{x:.1f}%<extra></extra>"))
                 fig.add_vline(x=0, line_color=WARNA["tinta"], line_width=1)
                 rapikan(fig, 320)
                 fig.update_yaxes(autorange="reversed")
                 fig.update_xaxes(title="penerima vs bukan penerima (%)", ticksuffix="%")
-                tampilkan(fig)
+                tampilkan_animasi(fig)
                 penjelasan("Pelanggan yang dapat promosi memang belanja lebih banyak, tapi ternyata sudah begitu sejak sebelum promosi dikirim. Promosinya sendiri hampir tidak menambah apa-apa.")
                 teks = "**Uji ketahanan kampanye 8** (garis = interval kepercayaan 95%)\n\n| Skenario | Metode | Selisih | p-value | Kesimpulan |\n|---|---|---|---|---|\n"
                 for _, b in ketahanan.iterrows():
@@ -1131,7 +1299,7 @@ elif halaman == HALAMAN[4]:
             rapikan(fig, 230)
             fig.update_yaxes(autorange="reversed")
             fig.update_xaxes(showticklabels=False)
-            tampilkan(fig)
+            tampilkan_animasi(fig)
             penjelasan("Sekitar 13 dari 100 penerima Type A menukar kupon, dibanding 5–6 dari 100 untuk Type B. Tapi kupon yang ditukar belum tentu menambah belanja.")
             teks = (
                 "**Chi-square independensi** (tipe kampanye × tukar kupon)\n"
@@ -1162,7 +1330,7 @@ elif halaman == HALAMAN[4]:
                     z=segitiga.values, x=segitiga.columns, y=segitiga.index, zmin=-1, zmax=1, xgap=2, ygap=2,
                     colorscale=[[0, WARNA["sage"]], [0.5, WARNA["putih"]], [1, WARNA["sorot"]]],
                     text=segitiga.round(2).values, texttemplate="%{text}", showscale=False,
-                    textfont=dict(family="IBM Plex Mono, monospace", size=11),
+                    textfont=dict(family="Barlow Condensed, sans-serif", size=11),
                     hovertemplate="%{y} vs %{x}: %{z:.2f}<extra></extra>"))
                 rapikan(fig, 340)
                 fig.update_yaxes(autorange="reversed")
@@ -1199,8 +1367,8 @@ elif halaman == HALAMAN[5]:
                                    hovertemplate="%{x}: median $%{y:,.0f}<extra></extra>"))
             rapikan(fig, 300)
             fig.update_yaxes(showticklabels=False, rangemode="tozero")
-            fig.update_xaxes(tickfont=dict(family="Archivo", size=12, color=WARNA["tinta"]))
-            tampilkan(fig)
+            fig.update_xaxes(tickfont=dict(family="Barlow", size=12, color=WARNA["tinta"]))
+            tampilkan_animasi(fig)
             penjelasan("Angka = median total belanja Jan–Jun. Bedanya nyata secara statistik, tapi kecil secara praktis.")
             teks = "**Kruskal-Wallis.** H₀: median belanja sama di semua kelompok; H₁: minimal satu berbeda.\n\n| Faktor | H | p-value | ε² (efek) | Kesimpulan |\n|---|---|---|---|---|\n"
             for _, b in kruskal.iterrows():
@@ -1226,8 +1394,8 @@ elif halaman == HALAMAN[5]:
                                    hovertemplate="%{x}: %{y:.1f}% Juara<extra></extra>"))
             rapikan(fig, 300)
             fig.update_yaxes(showticklabels=False, rangemode="tozero")
-            fig.update_xaxes(tickfont=dict(family="Archivo", size=12, color=WARNA["tinta"]))
-            tampilkan(fig)
+            fig.update_xaxes(tickfont=dict(family="Barlow", size=12, color=WARNA["tinta"]))
+            tampilkan_animasi(fig)
             penjelasan("Porsi Juara mirip di semua kelompok pendapatan. Kalau promosi hanya menyasar \"keluarga kaya\", banyak pelanggan terbaik terlewat.")
             teks = "**Chi-square independensi** (segmen × demografi). H₀: tidak berhubungan.\n\n| Faktor | χ² | df | p-value | Cramér's V | Kesimpulan |\n|---|---|---|---|---|---|\n"
             for _, b in chi_segmen.iterrows():
@@ -1261,7 +1429,7 @@ elif halaman == HALAMAN[5]:
             fig.add_vline(x=0, line_color=WARNA["tinta"], line_width=1)
             rapikan(fig, 330)
             fig.update_xaxes(showticklabels=False)
-            tampilkan(fig)
+            tampilkan_animasi(fig)
             penjelasan("Hanya keluarga berpendapatan tinggi (merah) yang jelas belanja lebih banyak: ±63% di atas keluarga berpendapatan rendah.")
             teks = (
                 "**Regresi linear berganda.** Y = log(total belanja); pembanding: pendapatan rendah, umur muda, tanpa anak, tidak menikah.\n\n"
@@ -1302,7 +1470,7 @@ elif halaman == HALAMAN[5]:
                                          arrayminus=data["Odds Ratio"] - data["Batas bawah 95%"],
                                          color=WARNA["abu"], thickness=1.5, width=0),
                             text=[angka(v, 1) + "×" for v in data["Odds Ratio"]], textposition="top center",
-                            textfont=dict(family="IBM Plex Mono, monospace", size=12),
+                            textfont=dict(family="Barlow Condensed, sans-serif", size=12),
                             hovertemplate="%{y}: %{x:.2f} kali lebih mungkin<extra></extra>")
             fig.add_vline(x=1, line_color=WARNA["tinta"], line_dash="dot")
             rapikan(fig, 380)
@@ -1327,14 +1495,14 @@ elif halaman == HALAMAN[5]:
                 y=data["Model"], x=data["AUC validasi silang"], orientation="h", marker_color=warna,
                 error_x=dict(type="data", array=data["Simpangan baku"], color=WARNA["tinta"], thickness=1.5, width=4),
                 text=[angka(v, 2) for v in data["AUC validasi silang"]], textposition="inside", insidetextanchor="end",
-                textfont=dict(family="IBM Plex Mono, monospace", size=14, color=WARNA["tinta"]),
+                textfont=dict(family="Barlow Condensed, sans-serif", size=14, color=WARNA["tinta"]),
                 hovertemplate="%{y}: AUC %{x:.2f}<extra></extra>"))
             fig.add_vline(x=0.5, line_color=WARNA["tinta"], line_dash="dot")
             fig.add_annotation(x=0.5, y=1.1, yref="paper", text="0,5 = menebak asal", showarrow=False, xanchor="left",
-                               xshift=4, font=dict(family="IBM Plex Mono, monospace", size=12, color=WARNA["redup"]))
+                               xshift=4, font=dict(family="Barlow Condensed, sans-serif", size=12, color=WARNA["redup"]))
             rapikan(fig, 240)
             fig.update_xaxes(range=[0.4, 0.8], title="AUC (0,5 = menebak asal, 1 = sempurna)")
-            tampilkan(fig)
+            tampilkan_animasi(fig)
             penjelasan("Model kebiasaan belanja saja sama baiknya dengan model lengkap (0,71). Data keluarga saja hanya 0,60, tidak jauh dari menebak asal.")
             detail_statistik(
                 "**AUC validasi silang 5-fold** (stratified) untuk 3 model regresi logistik. "
@@ -1375,7 +1543,20 @@ elif halaman == HALAMAN[6]:
         rapikan(fig, 420)
         fig.update_yaxes(autorange="reversed")
         fig.update_xaxes(showticklabels=False)
-        tampilkan(fig)
+        titik_lift = grafik_klik(fig, "klik_lift")
+        st.caption("👆 Klik salah satu pasangan untuk melihat artinya dalam bahasa sehari-hari.")
+        if titik_lift:
+            r = data.iloc[int(titik_lift[0].get("point_index", 0))]
+            a, b2 = r["Jika membeli"], r["Juga membeli"]
+            st.markdown(
+                f'<div class="kupon" style="margin:6px 0 14px 0"><span class="kupon-gunting">✂</span>'
+                f'<div style="display:flex;align-items:center;gap:18px">'
+                f'<div style="font-size:58px;white-space:nowrap;animation:jatuh .6s both">{EMOJI_KATEGORI.get(a, "🛒")}<span style="font-size:30px;color:{WARNA["sorot"]}"> + </span>{EMOJI_KATEGORI.get(b2, "🛒")}</div>'
+                f'<div><h4>{nama_kategori(a)} + {nama_kategori(b2)}</h4>'
+                f'Dari 100 pembeli <b>{nama_kategori(a).lower()}</b>, sekitar <b>{angka(r["confidence"] * 100)}</b> juga membeli '
+                f'<b>{nama_kategori(b2).lower()}</b>. Itu <b>{angka(r["lift"], 1)} kali</b> lebih sering daripada kebetulan. '
+                f'Pasangan ini muncul di {angka(r["support"] * 100, 1)}% dari semua keranjang.</div></div></div>',
+                unsafe_allow_html=True)
         penjelasan("Pasangan terkuat adalah bahan masakan (bawang + kentang, pasta + sayur kaleng) dan pasangan pelengkap (salad + saus salad, sereal + snack sarapan).")
         detail_statistik(
             "**Market basket analysis (Apriori, mlxtend)** pada 40 kategori terpopuler.\n\n"
