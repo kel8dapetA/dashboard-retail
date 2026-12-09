@@ -1,0 +1,13 @@
+[theme]
+base = "light"
+primaryColor = "#2E8B57"
+backgroundColor = "#EEF5EF"
+secondaryBackgroundColor = "#DDEBE0"
+textColor = "#17352A"
+font = "Poppins Semibold"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false
